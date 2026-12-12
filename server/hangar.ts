@@ -5,12 +5,12 @@ import { autoInstalls, put, rollback } from "./store.ts";
 
 const usage = `usage:
   hangar put <signed .ipa> [--notes '<one line on what changed>']
-  hangar rollback <bundle id>
+  hangar rollback <bundle id> [--to <build>]
   hangar serve`;
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { notes: { default: "", type: "string" } },
+  options: { to: { type: "string" }, notes: { default: "", type: "string" } },
 });
 
 const [command, file] = positionals;
@@ -27,7 +27,7 @@ try {
       }`,
     );
   } else if (command === "rollback" && file !== undefined) {
-    const { from, to } = await rollback(file);
+    const { from, to } = await rollback(file, values.to === undefined ? undefined : Number(values.to));
     console.log(
       `${to.name} is back on build ${to.build} from ${from.build}; hangar rollback ${file} again goes forward`,
     );

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "oxlint && oxfmt --check && tsc",
+    "check": "oxlint && oxfmt --check && tsc && node --test server/*.test.ts",
     "fix": "oxlint --fix; oxfmt"
   },
   "dependencies": {

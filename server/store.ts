@@ -59,6 +59,12 @@ export const put = async (file: string, notes: string) => {
     throw new Error(`${ipa.name} ${ipa.build} is older than build ${was.build}, which hangar already has`);
   }
 
+  const repeated = was?.build === ipa.build;
+
+  if (repeated && bytes.equals(await readFile(ipaPath(ipa.id, ipa.build)))) {
+    return was;
+  }
+
   await mkdir(folder(ipa.id), { recursive: true });
   await writeAtomically(ipaPath(ipa.id, ipa.build), bytes);
 
@@ -79,6 +85,10 @@ export const put = async (file: string, notes: string) => {
 
   await writeAtomically(path.join(folder(ipa.id), "app.json"), JSON.stringify(app, null, 2));
 
+  if (repeated) {
+    return app;
+  }
+
   const keep = new Set([`${ipa.build}.ipa`, `${was?.build}.ipa`]);
   const stale = (await readdir(folder(ipa.id))).filter((name) => name.endsWith(".ipa") && !keep.has(name));
   await Promise.all(
@@ -90,18 +100,32 @@ export const put = async (file: string, notes: string) => {
   return app;
 };
 
-export const rollback = async (id: string) => {
+export const rollback = async (id: string, target?: number) => {
   const app = await getApp(id);
+
+  if (app !== undefined && target === app.build) {
+    await readFile(ipaPath(id, target));
+
+    return { from: app, to: app };
+  }
 
   const other = (await readdir(folder(id)).catch(() => []))
     .map((name) => Number(/^(\d+)\.ipa$/u.exec(name)?.[1]))
-    .find((build) => !Number.isNaN(build) && build !== app?.build);
+    .find(
+      (build) => !Number.isNaN(build) && build !== app?.build && (target === undefined || target === build),
+    );
 
   if (app === undefined || other === undefined) {
     throw new Error(`hangar holds no other build of ${id} to go back to`);
   }
 
   const bytes = await readFile(ipaPath(id, other));
+
+  const ipa = readIpa(bytes);
+
+  if (ipa.id !== id || ipa.build !== other) {
+    throw new Error("The stored IPA does not match the requested build");
+  }
 
   const back: App = {
     ...app,
@@ -110,7 +134,7 @@ export const rollback = async (id: string) => {
     notes: `Back to build ${other} from ${app.build}`,
     published: new Date().toISOString(),
     size: bytes.length,
-    version: readIpa(bytes).version,
+    version: ipa.version,
   };
 
   await writeAtomically(path.join(folder(id), "app.json"), JSON.stringify(back, null, 2));

@@ -1,2 +1,10 @@
 #!/bin/sh
-exec node "$(dirname "$(readlink -f "$0")")/../server/hangar.ts" "$@"
+set -eu
+cli="$(dirname "$(readlink -f "$0")")/../server/hangar.ts"
+case ${1:-} in
+  put|rollback)
+    home=${HANGAR_DIR:-$HOME/.local/share/hangar}
+    mkdir -p "$home"
+    exec flock "$home/publish.lock" node "$cli" "$@" ;;
+  *) exec node "$cli" "$@" ;;
+esac
